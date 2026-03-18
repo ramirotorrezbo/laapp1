@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>JurisDopamina: Pro</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <style>
+        :root { --bg: #050505; --card: #121212; --gold: #ffcc00; --red: #ff3333; --green: #00ff88; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: white; margin: 0; padding: 0; overflow-x: hidden; }
+        #app { width: 100%; max-width: 800px; margin: 0 auto; padding: 20px; padding-bottom: 120px; }
+        
+        /* HUD */
+        .hud { position: sticky; top: 10px; z-index: 100; display: flex; justify-content: space-between; padding: 15px; background: rgba(18, 18, 18, 0.9); border-radius: 15px; margin-bottom: 20px; border: 1px solid #333; backdrop-filter: blur(10px); }
+        .lives { color: var(--red); font-size: 1.2rem; }
+        .score { color: var(--gold); font-weight: bold; }
+
+        /* Estructura */
+        .card { background: var(--card); border-radius: 20px; padding: 20px; border: 1px solid #222; margin-bottom: 20px; }
+        .block-item { display: flex; justify-content: space-between; align-items: center; padding: 15px; background: #181818; border-radius: 15px; margin-bottom: 10px; border: 1px solid #333; }
+        
+        /* Botones */
+        .btn { padding: 12px 18px; border-radius: 10px; cursor: pointer; border: none; font-weight: bold; transition: 0.2s; font-family: inherit; }
+        .btn-gold { background: var(--gold); color: black; width: auto; }
+        .btn-delete { background: #2a1111; color: #ff4444; border: 1px solid #442222; width: 45px; height: 45px; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; }
+
+        /* Opciones */
+        .btn-opt { width: 100%; background: #1a1a1a; color: white; border: 2px solid #333; margin-bottom: 12px; font-size: 1.1rem; text-align: left; padding: 18px; border-radius: 15px; cursor: pointer; line-height: 1.4; }
+        
+        /* BARRA INFERIOR FIJA */
+        .exit-bar { position: fixed; bottom: 0; left: 0; width: 100%; background: rgba(0,0,0,0.9); padding: 15px 0; border-top: 1px solid #333; display: flex; justify-content: center; z-index: 9999; }
+        .btn-exit { background: #222; color: #ff4444; border: 1px solid #442222; width: 90%; max-width: 600px; padding: 15px; border-radius: 12px; font-size: 1rem; text-transform: uppercase; letter-spacing: 1px; }
+
+        .screen { display: none; }
+        .active { display: block; animation: fadeIn 0.3s; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        #progress-bar { height: 6px; background: #222; border-radius: 10px; margin-bottom: 20px; overflow: hidden; }
+        #progress-fill { height: 100%; background: var(--gold); width: 0%; transition: 0.4s; }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <div id="home-screen" class="screen active">
+        <h1 style="color:var(--gold); text-align:center; letter-spacing: 2px;">JURIS DOPAMINA PRO</h1>
+        <div class="hud">
+            <div>🏆 Record: <span id="high-score">0</span></div>
+            <div>🌟 Nivel: <span id="user-level">1</span></div>
+        </div>
+
+        <div class="card">
+            <h3 style="margin-top:0">📂 Mis Bancos de Preguntas</h3>
+            <div id="block-list"></div>
+            <div style="display:flex; gap:10px; margin-top:15px;">
+                <label class="btn" style="background:#222; color:white; flex:1; text-align:center; cursor:pointer;">
+                    📤 CARGAR JSON <input type="file" style="display:none" onchange="importData(event)">
+                </label>
+                <button class="btn" style="background:#222; color:white; flex:1;" onclick="exportData()">📥 DESCARGAR</button>
+            </div>
+        </div>
+        
+        <button class="btn btn-gold" style="width: 100%; padding: 25px; font-size: 1.2rem; box-shadow: 0 4px 15px rgba(255,204,0,0.2);" onclick="switchScreen('creator-screen')">✨ GENERAR NUEVO BLOQUE</button>
+    </div>
+
+    <div id="creator-screen" class="screen">
+        <button class="btn" style="background:none; color:white; margin-bottom:10px" onclick="switchScreen('home-screen')">← VOLVER</button>
+        <div class="card">
+            <h2>Generador Inteligente</h2>
+            <input type="text" id="new-name" placeholder="Nombre del tema..." style="width:100%; padding:15px; margin-bottom:10px; background:#000; border:1px solid #333; color:white; border-radius:10px; box-sizing: border-box;">
+            <textarea id="raw-text" placeholder="Pega aquí el texto del PDF/Word..." style="width:100%; height:150px; background:#000; color:var(--green); border:1px solid #333; padding:10px; box-sizing:border-box; border-radius:10px;"></textarea>
+            <button class="btn btn-gold" style="margin-top:15px; width:100%" onclick="generate()">⚡ CREAR AHORA</button>
+        </div>
+    </div>
+
+    <div id="game-screen" class="screen">
+        <div class="hud">
+            <div class="lives" id="lives-display">❤️❤️❤️❤️❤️❤️❤️</div>
+            <div class="score" id="score-display">0</div>
+        </div>
+        <div id="progress-bar"><div id="progress-fill"></div></div>
+        <h2 id="q-text" style="text-align:center; margin:20px 0; font-size:1.4rem; min-height: 60px;"></h2>
+        <div id="opt-grid" style="margin-bottom: 20px;"></div>
+
+        <div class="exit-bar">
+            <button class="btn btn-exit" onclick="forceExit()">❌ FINALIZAR SESIÓN</button>
+        </div>
+    </div>
+</div>
+
+<script>
+let db = JSON.parse(localStorage.getItem('jd_db_v3')) || [];
+let stats = JSON.parse(localStorage.getItem('jd_stats_v3')) || { high: 0, lvl: 1 };
+let currentScore = 0, currentLives = 7, qIdx = 0, activeB = null;
+
+function save() {
+    localStorage.setItem('jd_db_v3', JSON.stringify(db));
+    localStorage.setItem('jd_stats_v3', JSON.stringify(stats));
+    renderHome();
+}
+
+function switchScreen(id) {
+    document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+    if(id === 'home-screen') renderHome();
+    window.scrollTo(0,0);
+}
+
+// CORRECCIÓN: Función de salida directa
+function forceExit() {
+    if(confirm("¿Seguro que quieres salir? Se perderá el progreso de este bloque.")) {
+        activeB = null;
+        qIdx = 0;
+        switchScreen('home-screen');
+    }
+}
+
+function renderHome() {
+    document.getElementById('high-score').innerText = stats.high;
+    document.getElementById('user-level').innerText = stats.lvl;
+    const list = document.getElementById('block-list');
+    list.innerHTML = db.length === 0 ? '<p style="color:#666; text-align:center;">No hay bancos de datos cargados.</p>' : '';
+    
+    db.forEach((b, i) => {
+        list.innerHTML += `
+            <div class="block-item">
+                <div style="flex-grow:1">
+                    <b style="color:var(--gold)">${b.name.toUpperCase()}</b><br>
+                    <small style="color:#888">${b.questions.length} conceptos</small>
+                </div>
+                <div style="display:flex; gap:10px;">
+                    <button class="btn btn-gold" onclick="startPlay(${i})">MEMORIZAR</button>
+                    <button class="btn btn-delete" onclick="deleteBlock(event, ${i})">🗑️</button>
+                </div>
+            </div>`;
+    });
+}
+
+function deleteBlock(event, index) {
+    event.stopPropagation();
+    if(confirm("¿Eliminar este banco permanentemente?")) {
+        db.splice(index, 1);
+        save();
+    }
+}
+
+function importData(e) {
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+        try {
+            const data = JSON.parse(ev.target.result);
+            if(data.temas) { 
+                let qs = [];
+                data.temas.forEach(t => t.preguntas.forEach(p => {
+                    qs.push({ q: p.pregunta, o: [p.respuesta, "Definición alternativa incorrecta", "Información no estipulada"], a: 0 });
+                }));
+                db.push({ name: data.modulo || "Derecho Familia", questions: qs });
+            } else { 
+                if(Array.isArray(data)) db = data; else db.push(data);
+            }
+            save();
+            alert("✅ Archivo cargado con éxito.");
+        } catch(err) { alert("Error de formato."); }
+    };
+    reader.readAsText(e.target.files[0]);
+}
+
+function generate() {
+    const text = document.getElementById('raw-text').value;
+    const name = document.getElementById('new-name').value;
+    if(!text || !name) return alert("Faltan datos.");
+    const lines = text.split(/[.\n]/);
+    let qs = [];
+    lines.forEach(l => {
+        if(l.includes(" es ") || l.includes(" son ")) {
+            let p = l.split(/ es | son /i);
+            if(p.length >= 2) qs.push({ q: `¿Qué es ${p[0].trim()}?`, o: [p[1].trim(), "Concepto nulo", "Definición inaplicable"], a: 0 });
+        }
+    });
+    if(qs.length > 0) { db.push({ name, questions: qs }); save(); switchScreen('home-screen'); }
+}
+
+function startPlay(i) {
+    activeB = db[i]; qIdx = 0; currentScore = 0; currentLives = 7;
+    switchScreen('game-screen');
+    renderQ();
+}
+
+function renderQ() {
+    const q = activeB.questions[qIdx];
+    document.getElementById('q-text').innerText = q.q;
+    document.getElementById('lives-display').innerText = "❤️".repeat(currentLives);
+    document.getElementById('score-display').innerText = currentScore;
+    document.getElementById('progress-fill').style.width = (qIdx / activeB.questions.length * 100) + "%";
+    
+    const grid = document.getElementById('opt-grid');
+    grid.innerHTML = '';
+    let opts = q.o.map((t, idx) => ({t, idx})).sort(() => Math.random() - 0.5);
+    opts.forEach(o => {
+        const b = document.createElement('button');
+        b.className = 'btn-opt';
+        b.innerText = o.t;
+        b.onclick = () => {
+            if(o.idx === 0) {
+                confetti({ particleCount: 15, spread: 40 });
+                currentScore += 100;
+                qIdx++;
+                if(qIdx < activeB.questions.length) renderQ();
+                else finishWithVictory();
+            } else {
+                currentLives--;
+                b.style.borderColor = "red";
+                if(currentLives <= 0) {
+                    alert("🚨 DENUVO: Demasiados errores. Reiniciando bloque.");
+                    switchScreen('home-screen');
+                } else {
+                    document.getElementById('lives-display').innerText = "❤️".repeat(currentLives);
+                }
+            }
+        };
+        grid.appendChild(b);
+    });
+}
+
+function finishWithVictory() {
+    alert("⚖️ ¡BLOQUE COMPLETADO CON ÉXITO!");
+    if(currentScore > stats.high) stats.high = currentScore;
+    save();
+    switchScreen('home-screen');
+}
+
+function exportData() {
+    const blob = new Blob([JSON.stringify(db)], {type: "application/json"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "respaldo_juris.json";
+    a.click();
+}
+
+renderHome();
+</script>
+</body>
+</html>
